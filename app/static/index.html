@@ -66,12 +66,7 @@ filter:drop-shadow(0 22px 22px rgba(0,0,0,.45))}
 <p class="sub">Send money instantly. Every transfer writes two ledger entries that always balance — no money created, no money lost, no double debit on retry.</p>
 <div class="grid">
 <section class="card balance"><div class="lab">Wallet balance</div><div class="bal" id="bal">₹ —</div><div class="proof">Double-entry protected</div>
-<div class="notes-stage"><img class="notes-img" src="/static/notes.webp" alt="Indian rupee notes floating"></div>
-<div class="note-btns">
-<button onclick="showNote(500)">₹500</button><button onclick="showNote(200)">₹200</button>
-<button onclick="showNote(100)">₹100</button><button onclick="showNote(50)">₹50</button>
-<button onclick="showNote(20)">₹20</button></div>
-<p class="small" style="color:#BFDBFE">Tap any note to see its front and back. New accounts get a ₹1,000 welcome balance to try transfers.</p></section>
+<p class="small" style="color:#BFDBFE">New accounts get a ₹1,000 welcome balance to try transfers.</p></section>
 <section class="card" id="sendbox"><h2>Send money</h2>
 <label>Send to (email)</label><input id="to" type="email" placeholder="friend@example.com">
 <div class="row"><div><label>Amount ₹</label><input id="amt" type="number" min="1" placeholder="250"></div>
@@ -109,13 +104,7 @@ filter:drop-shadow(0 22px 22px rgba(0,0,0,.45))}
 </div>
 <footer class="small" style="text-align:center;padding:30px 0 4px">ZynGo · FastAPI · Double-entry ledger · Built by Avinash Reddy</footer>
 </main></div>
-<div class="modal" id="note-modal" onclick="if(event.target===this)this.classList.remove('open')">
-<div class="modal-box"><h3 id="note-title">₹500</h3>
-<img id="note-img" alt="Indian rupee note">
-<div class="note-btns" style="justify-content:center">
-<button onclick="flipNote()">Flip — front / back</button>
-<button onclick="document.getElementById('note-modal').classList.remove('open')">Close</button>
-</div></div></div>
+
 <script>
 const $=id=>document.getElementById(id);const tok=()=>localStorage.getItem('pl_token');
 const H=()=>({'Content-Type':'application/json',...(tok()?{Authorization:'Bearer '+tok()}:{})});
@@ -138,15 +127,7 @@ $('reqlist').innerHTML=d.requests&&d.requests.length?d.requests.map(r=>
 const a=await(await fetch('/api/analytics',{headers:H()})).json();
 if(a.sent_rupees!==undefined)$('analytics').textContent=`Sent ₹${a.sent_rupees} (${a.sent_count}) · Received ₹${a.received_rupees} (${a.received_count})`;
 const q=await fetch('/api/my-qr',{headers:H()});if(q.ok){$('myqr').src=URL.createObjectURL(await q.blob());$('myqr').style.display='block';}}
-window.payReq=async id=>{await fetch('/api/requests/'+id+'/pay',{method:'POST',headers:H()});let curNote=500,curSide='front';
-window.showNote=d=>{curNote=d;curSide='front';updNote();
-document.getElementById('note-modal').classList.add('open');};
-window.flipNote=()=>{curSide=curSide==='front'?'back':'front';updNote();};
-function updNote(){document.getElementById('note-title').textContent='₹'+curNote+' — '+curSide;
-document.getElementById('note-img').src='/static/notes/'+curNote+'-'+curSide+'.webp';}
-document.querySelector('.notes-img').style.cursor='pointer';
-document.querySelector('.notes-img').onclick=()=>showNote(500);
-refresh();refresh2();};
+window.payReq=async id=>{await fetch('/api/requests/'+id+'/pay',{method:'POST',headers:H()});refresh();refresh2();};
 $('reqbtn').onclick=async()=>{const r=await fetch('/api/requests',{method:'POST',headers:H(),body:JSON.stringify({payer_email:$('reqto').value.trim(),amount_rupees:Number($('reqamt').value),note:$('reqnote').value})});
 const d=await r.json();$('reqmsg').textContent=r.ok?'Request sent.':(d.detail||'Failed.');refresh2();};
 $('splitbtn').onclick=async()=>{const emails=$('splitemails').value.split(',').map(x=>x.trim()).filter(Boolean);
@@ -154,13 +135,5 @@ const r=await fetch('/api/split',{method:'POST',headers:H(),body:JSON.stringify(
 const d=await r.json();$('reqmsg').textContent=r.ok?`Split done — ₹${d.share_rupees} each.`:(d.detail||'Failed.');refresh2();};
 $('csv').onclick=async e=>{e.preventDefault();const r=await fetch('/api/statement.csv',{headers:H()});
 const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download='zyngo-statement.csv';a.click();};
-let curNote=500,curSide='front';
-window.showNote=d=>{curNote=d;curSide='front';updNote();
-document.getElementById('note-modal').classList.add('open');};
-window.flipNote=()=>{curSide=curSide==='front'?'back':'front';updNote();};
-function updNote(){document.getElementById('note-title').textContent='₹'+curNote+' — '+curSide;
-document.getElementById('note-img').src='/static/notes/'+curNote+'-'+curSide+'.webp';}
-document.querySelector('.notes-img').style.cursor='pointer';
-document.querySelector('.notes-img').onclick=()=>showNote(500);
 refresh();refresh2();
 </script></body></html>
