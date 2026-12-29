@@ -1,0 +1,166 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ZynGo — Money moves. Ledger proves it.</title>
+<meta name="description" content="Wallet payments on a double-entry ledger. Instant transfers, no double debit, every rupee provable.">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#102552;--turq:#99E1D9;--pink:#F7A6C1;--yellow:#FFC72C;--ink:#0C0C0C;--muted:#64748B;--line:rgba(16,37,82,.13)}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,sans-serif;color:var(--ink);background:#fff}
+.app{display:grid;grid-template-columns:250px 1fr;min-height:100vh}@media(max-width:860px){.app{grid-template-columns:1fr}.side{display:none}}
+.side{background:var(--navy);color:#fff;padding:34px 26px;position:sticky;top:0;height:100vh}
+.logo{font-family:Sora,sans-serif;font-size:32px;font-weight:800}.logo span{color:var(--turq)}
+.nav{margin-top:44px;display:grid;gap:10px}.nav a{color:#DBEAFE;text-decoration:none;padding:13px 16px;border-radius:14px;font-weight:600}
+.nav a.on{background:var(--turq);color:var(--navy)}
+.sidefoot{margin-top:52px;color:#BFDBFE;font-size:13px;line-height:1.6}
+main{padding:38px 42px 54px;max-width:1180px;width:100%;margin:auto}@media(max-width:640px){main{padding:26px 18px}}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px}.who{color:var(--muted);font-size:14px}
+h1{font-family:Sora,sans-serif;font-size:clamp(32px,4.5vw,48px);margin:26px 0 8px;letter-spacing:-.02em}
+h1 em{font-family:'Instrument Serif',serif;font-style:italic;font-weight:400;color:var(--navy)}
+.sub{color:var(--muted);font-size:17px;max-width:640px}
+.grid{display:grid;grid-template-columns:1.15fr .85fr;gap:20px;margin-top:28px;align-items:stretch}@media(max-width:860px){.grid{grid-template-columns:1fr}}
+.card{background:#F8FAFC;border:1px solid var(--line);border-radius:24px;padding:24px}
+.balance{background:var(--navy);color:#fff;border:0}.bal{font-family:Sora,sans-serif;font-size:54px;font-weight:800;margin:8px 0}
+.lab{color:var(--turq);font-size:14px}.proof{color:var(--yellow);font-weight:700;font-size:14px}
+label{font-size:12px;color:var(--muted);display:block;margin:14px 0 6px}
+input{width:100%;padding:14px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:15px}
+button{font-family:Sora,sans-serif;width:100%;margin-top:18px;padding:15px;border:0;border-radius:12px;font-weight:800;font-size:16px;color:#fff;background:var(--navy);cursor:pointer}
+button.alt{background:var(--turq);color:var(--navy)}.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:20px}@media(max-width:860px){.tiles{grid-template-columns:repeat(2,1fr)}}
+.tile{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.tile b{font-family:Sora,sans-serif;display:block;margin-bottom:5px;color:var(--navy)}
+.tile span{color:var(--muted);font-size:13px;line-height:1.45}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}
+.small{color:var(--muted);font-size:13px;margin-top:8px}#msg{min-height:20px;margin-top:12px;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:11px 6px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--muted)}
+.notes-stage{position:relative;height:150px;margin-top:18px;overflow:hidden;border-radius:18px;background:linear-gradient(180deg,rgba(153,225,217,.16),rgba(255,255,255,.04))}
+.note{position:absolute;width:118px;height:58px;border-radius:10px;padding:8px 12px;font-family:Sora,sans-serif;font-weight:800;color:#102552;
+background:linear-gradient(135deg,#FFFFFF 0%,#D9F6F1 45%,#99E1D9 100%);border:1px solid rgba(16,37,82,.18);
+box-shadow:0 18px 28px rgba(0,0,0,.35),0 4px 8px rgba(0,0,0,.25);animation:floatnote 5.5s ease-in-out infinite}
+.note small{display:block;font-family:Inter,sans-serif;font-weight:600;font-size:10px;letter-spacing:.14em;color:#1D6F77}
+.note.pink{background:linear-gradient(135deg,#FFFFFF,#FDE7F0 45%,#F7A6C1)}
+.note.gold{background:linear-gradient(135deg,#FFFFFF,#FFF3C4 45%,#FFC72C)}
+.note:nth-child(1){left:6%;top:52px;transform:rotate(-7deg)}
+.note:nth-child(2){left:34%;top:18px;animation-delay:.7s;transform:rotate(4deg)}
+.note:nth-child(3){left:62%;top:58px;animation-delay:1.3s;transform:rotate(-3deg)}
+.note:nth-child(4){left:82%;top:14px;animation-delay:1.9s;transform:rotate(8deg)}
+@keyframes floatnote{0%,100%{translate:0 0}50%{translate:0 -16px}}
+.note:after{content:"";position:absolute;left:10%;right:10%;bottom:-18px;height:12px;border-radius:50%;
+background:radial-gradient(ellipse at center,rgba(0,0,0,.38),transparent 70%);filter:blur(3px)}
+h1,.bal,.logo{font-family:Sora,Inter,sans-serif}
+.notes-img{width:100%;height:100%;object-fit:contain;display:block;animation:notesfloat 6s ease-in-out infinite;
+filter:drop-shadow(0 22px 22px rgba(0,0,0,.45))}
+@keyframes notesfloat{0%,100%{transform:translateY(0) scale(1.02)}50%{transform:translateY(-10px) scale(1.05)}}
+.notes-stage{height:280px;background:#FFFFFF}
+.note-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.note-btns button{width:auto;margin:0;padding:9px 14px;font-size:14px;background:#fff;color:var(--navy);border:1px solid var(--line)}
+.note-btns button:hover{background:var(--turq)}
+.modal{display:none;position:fixed;inset:0;background:rgba(12,12,12,.72);z-index:50;align-items:center;justify-content:center;padding:20px}
+.modal.open{display:flex}.modal-box{background:#fff;border-radius:24px;padding:24px;max-width:760px;width:100%;text-align:center}
+.modal-box img{width:100%;border-radius:14px;box-shadow:0 20px 36px rgba(0,0,0,.28)}
+.modal-box h3{font-family:Sora,sans-serif;color:var(--navy);margin:4px 0 14px}
+</style></head><body><div class="app">
+<aside class="side"><div class="logo">Zyn<span>Go</span></div>
+<nav class="nav"><a class="on" href="#">Dashboard</a><a href="#sendbox">Send</a><a href="#history">History</a><a href="#history">Statement</a><a href="#account">Account</a></nav>
+<div class="sidefoot">Double-entry ledger.<br>Debit + credit, always balanced.<br>No double debit. Ever.</div></aside>
+<main>
+<div class="top"><div class="who" id="who">Double-entry wallet</div><div class="who">Built by Avinash Reddy</div></div>
+<h1>Money moves. <em>Ledger proves it.</em></h1>
+<p class="sub">Send money instantly. Every transfer writes two ledger entries that always balance — no money created, no money lost, no double debit on retry.</p>
+<div class="grid">
+<section class="card balance"><div class="lab">Wallet balance</div><div class="bal" id="bal">₹ —</div><div class="proof">Double-entry protected</div>
+<div class="notes-stage"><img class="notes-img" src="/static/notes.webp" alt="Indian rupee notes floating"></div>
+<div class="note-btns">
+<button onclick="showNote(500)">₹500</button><button onclick="showNote(200)">₹200</button>
+<button onclick="showNote(100)">₹100</button><button onclick="showNote(50)">₹50</button>
+<button onclick="showNote(20)">₹20</button></div>
+<p class="small" style="color:#BFDBFE">Tap any note to see its front and back. New accounts get a ₹1,000 welcome balance to try transfers.</p></section>
+<section class="card" id="sendbox"><h2>Send money</h2>
+<label>Send to (email)</label><input id="to" type="email" placeholder="friend@example.com">
+<div class="row"><div><label>Amount ₹</label><input id="amt" type="number" min="1" placeholder="250"></div>
+<div><label>Note</label><input id="note" placeholder="chai money"></div></div>
+<button id="send">Send money</button><div id="msg"></div></section>
+</div>
+<div class="tiles">
+<div class="tile"><b><span class="dot" style="background:var(--turq)"></span>Double-Entry</b><span>Debit + credit on every transfer, summing to zero. Bank-style accounting.</span></div>
+<div class="tile"><b><span class="dot" style="background:var(--pink)"></span>Idempotent</b><span>Retry a payment safely — the same key never debits twice.</span></div>
+<div class="tile"><b><span class="dot" style="background:var(--yellow)"></span>Atomic</b><span>Balance check and transfer happen in one locked transaction.</span></div>
+<div class="tile"><b><span class="dot" style="background:var(--navy)"></span>Full Statement</b><span>Every entry visible, balance always derived from the ledger.</span></div>
+</div>
+<div class="grid">
+<section class="card" id="account"><h2>Account</h2>
+<label>Email</label><input id="email" type="email" placeholder="you@example.com">
+<label>Password (8+ chars)</label><input id="pw" type="password" placeholder="Your password">
+<div class="row"><button id="login">Login</button><button class="alt" id="register">Create account</button></div></section>
+<section class="card" id="history"><h2>History</h2><div id="hist" class="small">Login to see your transfers.</div></section>
+</div>
+<div class="grid">
+<section class="card"><h2>Request money</h2>
+<label>Ask from (email)</label><input id="reqto" type="email" placeholder="friend@example.com">
+<div class="row"><div><label>Amount ₹</label><input id="reqamt" type="number" min="1" placeholder="100"></div>
+<div><label>Note</label><input id="reqnote" placeholder="movie ticket"></div></div>
+<button id="reqbtn">Send request</button>
+<label style="margin-top:22px">Split a bill — friend emails, comma separated</label>
+<input id="splitemails" placeholder="a@mail.com, b@mail.com">
+<label>Total ₹</label><input id="splitamt" type="number" min="1" placeholder="600">
+<button class="alt" id="splitbtn">Split equally</button><div id="reqmsg" class="small"></div></section>
+<section class="card"><h2>Requests &amp; analytics</h2><div id="reqlist" class="small">Login to see requests.</div>
+<div id="analytics" class="small" style="margin-top:16px"></div>
+<div style="margin-top:16px"><img id="myqr" alt="Your ZynGo pay QR" style="width:132px;display:none">
+<div class="small">Your pay QR — anyone scans, pays you.</div>
+<a href="#" id="csv" class="small">Download statement CSV</a></div></section>
+</div>
+<footer class="small" style="text-align:center;padding:30px 0 4px">ZynGo · FastAPI · Double-entry ledger · Built by Avinash Reddy</footer>
+</main></div>
+<div class="modal" id="note-modal" onclick="if(event.target===this)this.classList.remove('open')">
+<div class="modal-box"><h3 id="note-title">₹500</h3>
+<img id="note-img" alt="Indian rupee note">
+<div class="note-btns" style="justify-content:center">
+<button onclick="flipNote()">Flip — front / back</button>
+<button onclick="document.getElementById('note-modal').classList.remove('open')">Close</button>
+</div></div></div>
+<script>
+const $=id=>document.getElementById(id);const tok=()=>localStorage.getItem('pl_token');
+const H=()=>({'Content-Type':'application/json',...(tok()?{Authorization:'Bearer '+tok()}:{})});
+async function refresh(){if(!tok())return;const d=await(await fetch('/api/history',{headers:H()})).json();
+if(d.balance_rupees!==undefined){$('bal').textContent='₹'+d.balance_rupees.toLocaleString('en-IN');
+$('hist').innerHTML=d.transfers.length?'<table><tr><th>Direction</th><th>With</th><th>Amount</th><th>Note</th></tr>'+
+d.transfers.map(t=>`<tr><td>${t.direction}</td><td>${t.direction==='sent'?t.receiver_email:(t.sender_email||'ZynGo')}</td><td>₹${t.amount_rupees}</td><td>${t.note||''}</td></tr>`).join('')+'</table>':'No transfers yet.';}}
+async function auth(path){const r=await fetch(path,{method:'POST',headers:H(),body:JSON.stringify({email:$('email').value.trim(),password:$('pw').value})});
+const d=await r.json();if(!r.ok){$('msg').textContent=d.detail||'Check email/password.';return;}
+localStorage.setItem('pl_token',d.token);$('who').textContent=d.user.email;$('msg').textContent='Welcome!';refresh();}
+$('login').onclick=()=>auth('/api/auth/login');$('register').onclick=()=>auth('/api/auth/register');
+$('send').onclick=async()=>{const key='web-'+Date.now()+'-'+Math.random().toString(36).slice(2,10);
+const r=await fetch('/api/transfer',{method:'POST',headers:H(),body:JSON.stringify({receiver_email:$('to').value.trim(),amount_rupees:Number($('amt').value),idempotency_key:key,note:$('note').value})});
+const d=await r.json();$('msg').textContent=r.ok?`Sent ₹${d.amount_rupees}. Balance ₹${d.balance_rupees}.`:(d.detail||'Transfer failed.');refresh();};
+async function refresh2(){if(!tok())return;
+const d=await(await fetch('/api/requests',{headers:H()})).json();
+$('reqlist').innerHTML=d.requests&&d.requests.length?d.requests.map(r=>
+`<div style="padding:8px 0;border-bottom:1px solid var(--line)">${r.mine_to_pay?r.requester_email+' asked you':'You asked '+r.payer_email} · ₹${r.amount_rupees} · ${r.status}`+
+(r.mine_to_pay&&r.status==='pending'?` <a href="#" onclick="payReq(${r.id});return false">Pay</a>`:'')+'</div>').join(''):'No requests yet.';
+const a=await(await fetch('/api/analytics',{headers:H()})).json();
+if(a.sent_rupees!==undefined)$('analytics').textContent=`Sent ₹${a.sent_rupees} (${a.sent_count}) · Received ₹${a.received_rupees} (${a.received_count})`;
+const q=await fetch('/api/my-qr',{headers:H()});if(q.ok){$('myqr').src=URL.createObjectURL(await q.blob());$('myqr').style.display='block';}}
+window.payReq=async id=>{await fetch('/api/requests/'+id+'/pay',{method:'POST',headers:H()});let curNote=500,curSide='front';
+window.showNote=d=>{curNote=d;curSide='front';updNote();
+document.getElementById('note-modal').classList.add('open');};
+window.flipNote=()=>{curSide=curSide==='front'?'back':'front';updNote();};
+function updNote(){document.getElementById('note-title').textContent='₹'+curNote+' — '+curSide;
+document.getElementById('note-img').src='/static/notes/'+curNote+'-'+curSide+'.webp';}
+document.querySelector('.notes-img').style.cursor='pointer';
+document.querySelector('.notes-img').onclick=()=>showNote(500);
+refresh();refresh2();};
+$('reqbtn').onclick=async()=>{const r=await fetch('/api/requests',{method:'POST',headers:H(),body:JSON.stringify({payer_email:$('reqto').value.trim(),amount_rupees:Number($('reqamt').value),note:$('reqnote').value})});
+const d=await r.json();$('reqmsg').textContent=r.ok?'Request sent.':(d.detail||'Failed.');refresh2();};
+$('splitbtn').onclick=async()=>{const emails=$('splitemails').value.split(',').map(x=>x.trim()).filter(Boolean);
+const r=await fetch('/api/split',{method:'POST',headers:H(),body:JSON.stringify({emails,total_rupees:Number($('splitamt').value),note:'Split bill'})});
+const d=await r.json();$('reqmsg').textContent=r.ok?`Split done — ₹${d.share_rupees} each.`:(d.detail||'Failed.');refresh2();};
+$('csv').onclick=async e=>{e.preventDefault();const r=await fetch('/api/statement.csv',{headers:H()});
+const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download='zyngo-statement.csv';a.click();};
+let curNote=500,curSide='front';
+window.showNote=d=>{curNote=d;curSide='front';updNote();
+document.getElementById('note-modal').classList.add('open');};
+window.flipNote=()=>{curSide=curSide==='front'?'back':'front';updNote();};
+function updNote(){document.getElementById('note-title').textContent='₹'+curNote+' — '+curSide;
+document.getElementById('note-img').src='/static/notes/'+curNote+'-'+curSide+'.webp';}
+document.querySelector('.notes-img').style.cursor='pointer';
+document.querySelector('.notes-img').onclick=()=>showNote(500);
+refresh();refresh2();
+</script></body></html>
