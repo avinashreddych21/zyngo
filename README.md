@@ -12,6 +12,7 @@ transaction. Balances are always derived from the ledger — never stored as a m
 - **Hashed passwords & session tokens** — raw secrets are never stored
 
 ## Features
+UPI-style ZynGo IDs (name@zyngo) with receiver verification + UPI PIN
 Money requests (ask + one-tap pay) · split bills equally · spending analytics · personal pay QR · CSV statement export
 Accounts with ₹1,000 welcome balance · instant transfers by email · full history ·
 ledger statement · insufficient-funds / self-transfer / unknown-receiver guards
