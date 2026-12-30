@@ -4,19 +4,135 @@ Every transfer writes two ledger entries (debit + credit) that sum to zero,
 inside one transaction, so money is never created or lost. Balances are
 derived from the ledger, never stored as a mutable number.
 """
-import hashlib, hmac, os, secrets, sqlite3
+import base64, hashlib, hmac, json, os, secrets, sqlite3, urllib.error, urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
 def db_path(): return os.environ.get("ZYNGO_DB", "zyngo.db")
+def _turso_config() -> tuple[str, str] | None:
+    url = os.environ.get("TURSO_DATABASE_URL", "").strip()
+    token = os.environ.get("TURSO_AUTH_TOKEN", "").strip()
+    if not url or not token:
+        return None
+    if url.startswith("libsql://"):
+        url = "https://" + url[len("libsql://"):]
+    return url.rstrip("/"), token
+
+
+def _encode_value(v):
+    if v is None:
+        return {"type": "null"}
+    if isinstance(v, bool):
+        return {"type": "integer", "value": str(int(v))}
+    if isinstance(v, int):
+        return {"type": "integer", "value": str(v)}
+    if isinstance(v, float):
+        return {"type": "float", "value": v}
+    if isinstance(v, (bytes, bytearray)):
+        return {"type": "blob", "base64": base64.b64encode(bytes(v)).decode()}
+    return {"type": "text", "value": str(v)}
+
+
+def _decode_value(v):
+    t = v.get("type")
+    if t == "null":
+        return None
+    if t == "integer":
+        return int(v["value"])
+    if t == "float":
+        return float(v["value"])
+    if t == "blob":
+        return base64.b64decode(v["base64"])
+    return v.get("value")
+
+
+class _Row(dict):
+    """Dict row that also supports index access, like sqlite3.Row."""
+    def __init__(self, cols, values):
+        super().__init__(zip(cols, values))
+        self._values = list(values)
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return self._values[key]
+        return super().__getitem__(key)
+
+
+class _Cursor:
+    def __init__(self, rows, lastrowid=None):
+        self._rows = rows
+        self.lastrowid = lastrowid
+    def fetchone(self):
+        return self._rows[0] if self._rows else None
+    def fetchall(self):
+        return list(self._rows)
+    def __iter__(self):
+        return iter(self._rows)
+
+
+class TursoConnection:
+    """Minimal sqlite3.Connection-shaped client for Turso's HTTP API."""
+    def __init__(self, url, token):
+        self._url, self._token = url, token
+
+    def _pipeline(self, statements):
+        reqs = [{"type": "execute",
+                 "stmt": {"sql": sql, "args": [_encode_value(a) for a in args]}}
+                for sql, args in statements]
+        reqs.append({"type": "close"})
+        req = urllib.request.Request(
+            self._url + "/v2/pipeline",
+            data=json.dumps({"requests": reqs}).encode(),
+            headers={"Authorization": f"Bearer {self._token}",
+                     "Content-Type": "application/json"},
+            method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                data = json.loads(resp.read())
+        except urllib.error.HTTPError as e:
+            raise sqlite3.OperationalError(f"Turso HTTP {e.code}") from e
+        results = []
+        for item in data.get("results", []):
+            if item.get("type") == "error":
+                msg = (item.get("error") or {}).get("message", "Turso error")
+                if "UNIQUE constraint" in msg or "constraint failed" in msg.lower():
+                    raise sqlite3.IntegrityError(msg)
+                raise sqlite3.OperationalError(msg)
+            if item.get("type") == "ok" and item.get("response", {}).get("type") == "execute":
+                results.append(item["response"]["result"])
+        return results
+
+    def execute(self, sql, params=()):
+        result = self._pipeline([(sql, tuple(params))])[0]
+        cols = [c["name"] for c in result.get("cols", [])]
+        rows = [_Row(cols, [_decode_value(v) for v in row])
+                for row in result.get("rows", [])]
+        last = result.get("last_insert_rowid")
+        return _Cursor(rows, int(last) if last is not None else None)
+
+    def executescript(self, script):
+        statements = [(s.strip(), ()) for s in script.split(";") if s.strip()]
+        if statements:
+            self._pipeline(statements)
+        return _Cursor([])
+
+    def __enter__(self):
+        return self
+    def __exit__(self, *exc):
+        return False
+    def close(self):
+        pass
+
+
 def connect():
+    cfg=_turso_config()
+    if cfg: return TursoConnection(*cfg)
     c = sqlite3.connect(db_path()); c.row_factory = sqlite3.Row
     c.execute("PRAGMA foreign_keys=ON"); return c
 def _now(): return datetime.now(timezone.utc).isoformat()
 
 def init_db():
     p = db_path()
-    if p != ":memory:": Path(p).parent.mkdir(parents=True, exist_ok=True)
+    if not _turso_config() and p != ":memory:": Path(p).parent.mkdir(parents=True, exist_ok=True)
     with connect() as c:
         c.executescript("""
         CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -114,7 +230,7 @@ def transfer(sender_id, receiver_email, amount_paise, idempotency_key, note=None
     if receiver is None: raise LookupError("Receiver not found")
     if receiver["id"] == sender_id: raise SelfTransfer()
     with connect() as c:
-        c.execute("BEGIN IMMEDIATE")
+        if not _turso_config(): c.execute("BEGIN IMMEDIATE")
         existing = c.execute("SELECT * FROM transfers WHERE sender_id=? AND idempotency_key=?",
                              (sender_id, idempotency_key)).fetchone()
         if existing:
