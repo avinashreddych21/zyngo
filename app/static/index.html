@@ -68,10 +68,12 @@ filter:drop-shadow(0 22px 22px rgba(0,0,0,.45))}
 <section class="card balance"><div class="lab">Wallet balance</div><div class="bal" id="bal">₹ —</div><div class="proof">Double-entry protected</div>
 <p class="small" style="color:#BFDBFE">New accounts get a ₹1,000 welcome balance to try transfers.</p></section>
 <section class="card" id="sendbox"><h2>Send money</h2>
-<label>Send to (email)</label><input id="to" type="email" placeholder="friend@example.com">
+<label>Pay to ZynGo ID (UPI style)</label><input id="to" placeholder="friend@zyngo">
+<div id="verify" class="small"></div>
 <div class="row"><div><label>Amount ₹</label><input id="amt" type="number" min="1" placeholder="250"></div>
 <div><label>Note</label><input id="note" placeholder="chai money"></div></div>
-<button id="send">Send money</button><div id="msg"></div></section>
+<label>UPI PIN</label><input id="pin" type="password" inputmode="numeric" maxlength="6" placeholder="••••">
+<button id="send">Pay now</button><div id="msg"></div></section>
 </div>
 <div class="tiles">
 <div class="tile"><b><span class="dot" style="background:var(--turq)"></span>Double-Entry</b><span>Debit + credit on every transfer, summing to zero. Bank-style accounting.</span></div>
@@ -83,7 +85,9 @@ filter:drop-shadow(0 22px 22px rgba(0,0,0,.45))}
 <section class="card" id="account"><h2>Account</h2>
 <label>Email</label><input id="email" type="email" placeholder="you@example.com">
 <label>Password (8+ chars)</label><input id="pw" type="password" placeholder="Your password">
-<div class="row"><button id="login">Login</button><button class="alt" id="register">Create account</button></div></section>
+<label>Set UPI PIN (4-6 digits, new account)</label><input id="newpin" type="password" inputmode="numeric" maxlength="6" placeholder="1234">
+<div class="row"><button id="login">Login</button><button class="alt" id="register">Create account</button></div>
+<div id="authmsg" class="small" style="margin-top:12px;font-weight:600"></div></section>
 <section class="card" id="history"><h2>History</h2><div id="hist" class="small">Login to see your transfers.</div></section>
 </div>
 <div class="grid">
@@ -112,13 +116,17 @@ async function refresh(){if(!tok())return;const d=await(await fetch('/api/histor
 if(d.balance_rupees!==undefined){$('bal').textContent='₹'+d.balance_rupees.toLocaleString('en-IN');
 $('hist').innerHTML=d.transfers.length?'<table><tr><th>Direction</th><th>With</th><th>Amount</th><th>Note</th></tr>'+
 d.transfers.map(t=>`<tr><td>${t.direction}</td><td>${t.direction==='sent'?t.receiver_email:(t.sender_email||'ZynGo')}</td><td>₹${t.amount_rupees}</td><td>${t.note||''}</td></tr>`).join('')+'</table>':'No transfers yet.';}}
-async function auth(path){const r=await fetch(path,{method:'POST',headers:H(),body:JSON.stringify({email:$('email').value.trim(),password:$('pw').value})});
-const d=await r.json();if(!r.ok){$('msg').textContent=d.detail||'Check email/password.';return;}
-localStorage.setItem('pl_token',d.token);$('who').textContent=d.user.email;$('msg').textContent='Welcome!';refresh();}
+async function auth(path){const r=await fetch(path,{method:'POST',headers:H(),body:JSON.stringify({email:$('email').value.trim(),password:$('pw').value,pin:$('newpin').value||null})});
+const d=await r.json();if(!r.ok){$('authmsg').textContent=d.detail||'Check email/password.';return;}
+localStorage.setItem('pl_token',d.token);$('who').textContent='Your ZynGo ID: '+(d.user.handle||d.user.email);$('authmsg').textContent='Welcome! Your ID is '+(d.user.handle||'');refresh();refresh2();}
 $('login').onclick=()=>auth('/api/auth/login');$('register').onclick=()=>auth('/api/auth/register');
-$('send').onclick=async()=>{const key='web-'+Date.now()+'-'+Math.random().toString(36).slice(2,10);
-const r=await fetch('/api/transfer',{method:'POST',headers:H(),body:JSON.stringify({receiver_email:$('to').value.trim(),amount_rupees:Number($('amt').value),idempotency_key:key,note:$('note').value})});
-const d=await r.json();$('msg').textContent=r.ok?`Sent ₹${d.amount_rupees}. Balance ₹${d.balance_rupees}.`:(d.detail||'Transfer failed.');refresh();};
+$('to').addEventListener('change',async()=>{if(!tok()||!$('to').value.trim())return;
+const r=await fetch('/api/lookup/'+encodeURIComponent($('to').value.trim()),{headers:H()});const d=await r.json();
+$('verify').textContent=r.ok?('✓ Paying '+d.name+' ('+d.handle+')'):(d.detail||'ID not found');});
+$('send').onclick=async()=>{if(!tok()){$('msg').textContent='Login first, then pay.';return;}
+const key='web-'+Date.now()+'-'+Math.random().toString(36).slice(2,10);
+const r=await fetch('/api/pay',{method:'POST',headers:H(),body:JSON.stringify({handle:$('to').value.trim(),amount_rupees:Number($('amt').value),pin:$('pin').value||null,idempotency_key:key,note:$('note').value})});
+const d=await r.json();$('msg').textContent=r.ok?`Paid ₹${d.amount_rupees} to ${d.paid_to}. Balance ₹${d.balance_rupees}.`:(d.detail||'Payment failed.');refresh();refresh2();};
 async function refresh2(){if(!tok())return;
 const d=await(await fetch('/api/requests',{headers:H()})).json();
 $('reqlist').innerHTML=d.requests&&d.requests.length?d.requests.map(r=>

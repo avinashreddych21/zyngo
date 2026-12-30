@@ -20,6 +20,7 @@ class Auth(BaseModel):
     email: str = Field(min_length=5, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     password: str = Field(min_length=8, max_length=128)
     name: str | None = Field(default=None, max_length=80)
+    pin: str | None = Field(default=None, pattern=r'^\d{4,6}$')
 class Transfer(BaseModel):
     receiver_email: str = Field(min_length=5, max_length=254)
     amount_rupees: Decimal = Field(gt=0, le=Decimal('1000000'), max_digits=9, decimal_places=2)
@@ -39,7 +40,7 @@ def health(): return {"status": "ok"}
 @app.post("/api/auth/register", status_code=201)
 def register(p: Auth):
     db.init_db()
-    try: user = db.create_user(p.email, p.password, p.name)
+    try: user = db.create_user(p.email, p.password, p.name, p.pin)
     except sqlite3.IntegrityError: raise HTTPException(409, "Account already exists.")
     return {"token": db.create_session(user["id"]), "user": user,
             "balance_rupees": db.balance(user["id"]) / 100}
@@ -50,7 +51,7 @@ def login(p: Auth):
     if user is None or not db.verify_password(p.password, user["password_hash"]):
         raise HTTPException(401, "Invalid email or password.")
     return {"token": db.create_session(user["id"]),
-            "user": {"id": user["id"], "email": user["email"], "name": user["name"]}}
+            "user": {"id": user["id"], "email": user["email"], "name": user["name"], "handle": user.get("handle")}}
 
 @app.get("/api/me")
 def me(authorization: str | None = Header(default=None)):
@@ -149,3 +150,36 @@ def my_qr(authorization: str | None = Header(default=None)):
     qr = segno.make(f"zyngo://pay/{user['email']}", error="m")
     import io; buf = io.BytesIO(); qr.save(buf, kind="svg", scale=6, dark="#102552")
     return Response(buf.getvalue(), media_type="image/svg+xml")
+
+
+class PayUPI(BaseModel):
+    handle: str = Field(min_length=3, max_length=80)
+    amount_rupees: Decimal = Field(gt=0, le=Decimal('1000000'), max_digits=9, decimal_places=2)
+    pin: str | None = Field(default=None, pattern=r'^\d{4,6}$')
+    idempotency_key: str = Field(min_length=8, max_length=128)
+    note: str | None = Field(default=None, max_length=200)
+
+@app.get("/api/lookup/{handle}")
+def lookup(handle: str, authorization: str | None = Header(default=None)):
+    """UPI-style verify: show receiver name before paying."""
+    db.init_db(); current(authorization)
+    u = db.get_user_by_handle(handle)
+    if u is None: raise HTTPException(404, "ZynGo ID not found.")
+    return {"handle": u["handle"], "name": u["name"] or u["handle"].split("@")[0]}
+
+@app.post("/api/pay", status_code=201)
+def pay_upi(p: PayUPI, authorization: str | None = Header(default=None)):
+    db.init_db(); user = current(authorization)
+    me = db.get_user_by_email(user["email"])
+    if me.get("pin_hash"):
+        if not p.pin or not db.verify_password(p.pin, me["pin_hash"]):
+            raise HTTPException(401, "Wrong UPI PIN.")
+    receiver = db.get_user_by_handle(p.handle)
+    if receiver is None: raise HTTPException(404, "ZynGo ID not found.")
+    try:
+        t = db.transfer(user["id"], receiver["email"], int(p.amount_rupees*100), p.idempotency_key, p.note)
+    except db.SelfTransfer: raise HTTPException(422, "You cannot pay yourself.")
+    except db.InsufficientFunds: raise HTTPException(422, "Insufficient balance.")
+    except db.IdempotencyConflict: raise HTTPException(409, "Payment key already used differently.")
+    return {"paid_to": receiver["handle"], "amount_rupees": t["amount_paise"]/100,
+            "duplicate": t["duplicate"], "balance_rupees": db.balance(user["id"])/100}

@@ -58,3 +58,15 @@ def test_requests_split_analytics():
     assert an["sent_rupees"] == 100 and an["top_receivers"][0]["email"] == "req-a@pay.test"
     assert client.get("/api/statement.csv", headers=a).status_code == 200
     assert client.get("/api/my-qr", headers=a).headers["content-type"].startswith("image/svg")
+
+def test_upi_handle_pay():
+    ra = client.post("/api/auth/register", json={"email": "upi-a@pay.test", "password": "password123", "name": "Asha", "pin": "1234"})
+    rb = client.post("/api/auth/register", json={"email": "upi-b@pay.test", "password": "password123", "name": "Bala"})
+    assert ra.status_code == 201 and ra.json()["user"]["handle"] == "upi-a@zyngo"
+    a = {"Authorization": "Bearer " + ra.json()["token"]}
+    lk = client.get("/api/lookup/upi-b@zyngo", headers=a)
+    assert lk.status_code == 200 and lk.json()["name"] == "Bala"
+    bad = client.post("/api/pay", json={"handle": "upi-b@zyngo", "amount_rupees": 100, "pin": "9999", "idempotency_key": "upi-pay-1"}, headers=a)
+    assert bad.status_code == 401
+    ok = client.post("/api/pay", json={"handle": "upi-b@zyngo", "amount_rupees": 100, "pin": "1234", "idempotency_key": "upi-pay-1"}, headers=a)
+    assert ok.status_code == 201 and ok.json()["balance_rupees"] == 900
