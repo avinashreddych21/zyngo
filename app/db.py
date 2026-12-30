@@ -34,6 +34,10 @@ def init_db():
         INSERT OR IGNORE INTO users(id,email,name,password_hash,created_at)
           VALUES(0,'system@zyngo.internal','ZynGo System','!disabled',datetime('now'));
         """)
+        cols=[r[1] for r in c.execute("PRAGMA table_info(users)")]
+        if "handle" not in cols: c.execute("ALTER TABLE users ADD COLUMN handle TEXT")
+        if "pin_hash" not in cols: c.execute("ALTER TABLE users ADD COLUMN pin_hash TEXT")
+        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_handle ON users(handle)")
 
 def hash_password(pw):
     salt = secrets.token_bytes(16)
@@ -43,14 +47,27 @@ def verify_password(pw, stored):
     except Exception: return False
     return hmac.compare_digest(hashlib.pbkdf2_hmac('sha256',pw.encode(),bytes.fromhex(s),200_000).hex(), d)
 
-def create_user(email, password, name=None):
+def make_handle(email):
+    base=''.join(ch for ch in email.split('@')[0].lower() if ch.isalnum() or ch in '._-') or 'user'
+    handle=f"{base}@zyngo"; n=1
+    while get_user_by_handle(handle): n+=1; handle=f"{base}{n}@zyngo"
+    return handle
+def get_user_by_handle(handle):
+    h=handle.strip().lower()
+    if '@' not in h: h=f"{h}@zyngo"
     with connect() as c:
-        cur = c.execute("INSERT INTO users(email,name,password_hash,created_at) VALUES(?,?,?,?)",
-                        (email.lower(), name, hash_password(password), _now()))
+        r=c.execute("SELECT * FROM users WHERE handle=?",(h,)).fetchone()
+    return dict(r) if r else None
+def create_user(email, password, name=None, pin=None):
+    with connect() as c:
+        handle = make_handle(email)
+        cur = c.execute("INSERT INTO users(email,name,password_hash,created_at,handle,pin_hash) VALUES(?,?,?,?,?,?)",
+                        (email.lower(), name, hash_password(password), _now(), handle,
+                         hash_password(pin) if pin else None))
         uid = cur.lastrowid
     # welcome credit from system user 0-style entry via a genesis transfer
     grant(uid, 100_000, "Welcome bonus")  # Rs 1,000 in paise
-    return {"id": uid, "email": email.lower(), "name": name}
+    return {"id": uid, "email": email.lower(), "name": name, "handle": handle}
 
 def grant(user_id, amount_paise, note):
     with connect() as c:
@@ -77,7 +94,7 @@ def create_session(uid):
 def user_for_token(t):
     if not t: return None
     with connect() as c:
-        r = c.execute("SELECT u.id,u.email,u.name FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?",
+        r = c.execute("SELECT u.id,u.email,u.name,u.handle FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?",
                       (hashlib.sha256(t.encode()).hexdigest(),)).fetchone()
     return dict(r) if r else None
 
